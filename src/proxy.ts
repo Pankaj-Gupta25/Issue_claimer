@@ -3,7 +3,7 @@ import { isDashboardAuthorized } from "@/lib/auth";
 
 /**
  * Puts the whole dashboard behind HTTP Basic auth. /api/poll is excluded: it has
- * its own bearer-token check. Pages and server actions re-check auth themselves
+ * its own bearer-token check. So are static assets and the app icons. Pages and server actions re-check auth themselves
  * (see requireDashboardAuth), because Next.js treats Proxy as an optimistic gate only.
  */
 export function proxy(request: NextRequest) {
@@ -25,5 +25,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!api/poll|_next/static|_next/image|favicon.ico).*)"],
+  // App icons are public: browsers and home screens fetch them without the dashboard login.
+  matcher: ["/((?!api/poll|_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png).*)"],
 };

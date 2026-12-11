@@ -1,10 +1,31 @@
-# Issue Radar
+<p align="center">
+  <img src="src/app/apple-icon.png" width="72" height="72" alt="Issue Radar logo">
+</p>
 
-[![CI](https://github.com/Pankaj-Gupta25/Issue_claimer/actions/workflows/ci.yml/badge.svg)](https://github.com/Pankaj-Gupta25/Issue_claimer/actions/workflows/ci.yml)
+<h1 align="center">Issue Radar</h1>
 
-A personal tool that watches the GitHub repos you choose and spots new issues worth claiming within about a minute of them being opened.
+<p align="center">
+  Find out within a minute when an issue worth claiming is opened in the GitHub repos you follow.
+</p>
 
-**Current state: phase 3 of 5.** It detects new issues, runs them through your filters, shows on a dashboard what it *would* claim and why it skipped the rest, and **emails you** about the ones worth claiming. **It never posts to GitHub.** Posting comes in a later phase.
+<p align="center">
+  <a href="https://github.com/Pankaj-Gupta25/Issue_claimer/actions/workflows/ci.yml"><img src="https://github.com/Pankaj-Gupta25/Issue_claimer/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+</p>
+
+## What is Issue Radar?
+
+In popular open-source projects, a good new issue is often claimed within minutes of being opened. To get a chance at it, you have to see it first.
+
+Issue Radar watches for you:
+
+- **It watches the repos you pick.** Every minute it checks for issues opened since the last check. You don't need to own the repos or have any access to them.
+- **It filters out the noise.** By default it only counts issues opened by the repo's own maintainers (owners, members and collaborators), because that's where the real work items come from. It also skips issues that are closed, assigned, opened by bots, or labelled duplicate, invalid, spam or wontfix.
+- **It emails you** about each issue worth claiming, usually a minute or two after it's opened.
+- **It has a dashboard** listing every issue it found, why each was kept or skipped, and the repos it watches.
+
+You run it yourself, with your own GitHub token and Postgres database, on your machine or on Vercel.
+
+> **Current state: phase 3 of 5.** Issue Radar finds, filters and emails. **It never posts to GitHub**: you read the issue and claim it yourself. Posting the claim comment for you is planned (see the [roadmap](#roadmap)).
 
 ## How it works
 
@@ -34,30 +55,64 @@ Other labels (like `good first issue`) never block or require anything.
 
 > The token can only see org memberships it has access to. People whose membership is private may show up as `COLLABORATOR` (still counts) or `CONTRIBUTOR` (gets skipped). Giving the token the read-only `read:org` scope lets it see private memberships in orgs you belong to. Otherwise, switch that repo to "Allow anyone".
 
+## The dashboard
+
+Open `http://localhost:3000` (or your deployed URL). Your browser asks for the `DASHBOARD_USER` and `DASHBOARD_PASSWORD` you set.
+
+- **Detected issues**: everything the radar recorded, newest first, 25 per page, each with the reason it was kept or skipped. The buttons above the list filter by repo. The tabs filter by status: All, Emailed and Skipped, plus "Would claim" when some eligible issues haven't been emailed. Filters and the page number are part of the URL, so you can bookmark a view.
+- **Watchlist**: add a repo (`owner/name` or a GitHub URL), switch it between "Members only" and "Allow anyone", disable it, or remove it along with its history.
+- **Status bar**: whether the radar is running or paused, when the last poll ran, the last 24 hours at a glance, and whether email alerts are on. **Pause** stops polling and alerts until you resume.
+
 ## Setup
 
-**1. Database.** Create a free project at [neon.tech](https://neon.tech) and copy the **pooled** connection string. Any Postgres works.
+**You need:** Node.js 20.9 or newer, a Postgres database (a free [Neon](https://neon.tech) project works), and a GitHub account.
 
-**2. GitHub token.** Create a **classic** token at <https://github.com/settings/tokens> with only the `public_repo` scope. A classic token is needed because fine-grained tokens could not (last we checked) write to public repos you aren't a member of, which later phases need. Phase 2 only reads.
-
-**3. Environment.**
+**1. Get the code.**
 
 ```bash
-cp .env.example .env.local   # ONCE only: re-running overwrites your filled-in secrets
-openssl rand -hex 32         # use as CRON_SECRET (.env.local is git-ignored; .env.example is the template)
-```
-
-**4. Install, migrate, run.**
-
-```bash
+git clone https://github.com/Pankaj-Gupta25/Issue_claimer.git
+cd Issue_claimer
 npm install
-npm run db:migrate           # creates the tables
-npm run repo:add vercel/next.js   # or add repos from the dashboard
-npm run dev                  # dashboard at http://localhost:3000 (Basic auth)
-npm run poll:watch           # in a second terminal: polls every 60s
 ```
 
-**5. Email alerts (optional).** Any SMTP service works. For Gmail:
+**2. Database.** Create a project at [neon.tech](https://neon.tech) and copy the **pooled** connection string. Any Postgres works.
+
+**3. GitHub token.** Create a **classic** token at <https://github.com/settings/tokens> with only the `public_repo` scope. Issue Radar only reads today. Posting (phase 4) will need to comment on public repos you aren't a member of, which fine-grained tokens couldn't do when last checked. Optionally add `read:org` (see the note under [Filters](#filters-checked-in-this-order-first-match-wins)).
+
+**4. Environment.**
+
+```bash
+cp .env.example .env.local   # once only: running it again overwrites your filled-in values
+```
+
+Fill in `.env.local`. It is git-ignored, so your secrets stay on your machine.
+
+| Variable | What to put |
+| --- | --- |
+| `DATABASE_URL` | The connection string from step 2 |
+| `GITHUB_TOKEN` | The token from step 3 |
+| `CRON_SECRET` | A random string, 16+ characters. Generate one with `openssl rand -hex 32` |
+| `DASHBOARD_USER` | A username for the dashboard login |
+| `DASHBOARD_PASSWORD` | A password, 12+ characters |
+| `SMTP_*`, `NOTIFY_EMAIL_TO` | Optional: email alerts (step 7) |
+
+**5. Create the tables.**
+
+```bash
+npm run db:migrate
+```
+
+**6. Run it.**
+
+```bash
+npm run repo:add vercel/next.js   # add a repo (or do it from the dashboard)
+npm run dev                       # dashboard at http://localhost:3000
+npm run poll:watch                # in a second terminal: polls every 60 s
+```
+
+The first poll of a new repo only records where its backlog ends. Issues opened after that show up from the next poll on.
+
+**7. Email alerts (optional).** Any SMTP service works. For Gmail:
 
 1. Turn on 2-Step Verification for your Google account.
 2. Create an App Password at <https://myaccount.google.com/apppasswords> (your normal Gmail password won't work).
@@ -83,14 +138,14 @@ Other providers (Brevo, Zoho, Mailgun, Amazon SES…) take the same five setting
 | `npm run repo:add owner/name` | Adds a repo (URLs work too) |
 | `npm run recheck [owner/name]` | Re-checks the last 24 h of issues with fresh GitHub data and current filters |
 | `npm run notify:test` | Sends a sample alert email to check your SMTP settings |
-| `npm test` | Unit tests (filters, cursor logic, GraphQL parsing, auth) |
+| `npm test` | Unit tests (filters, cursor logic, GraphQL parsing, auth, dashboard filters) |
 | `npm run typecheck` / `npm run lint` | Static checks |
 | `npm run db:generate` | New migration after editing `src/db/schema.ts` |
 | `npm run db:migrate` | Apply migrations |
 
 ## Deploying (Vercel + Neon)
 
-1. Import the repo into Vercel and set the four variables from `.env.example` (`DATABASE_URL`, `GITHUB_TOKEN`, `CRON_SECRET`, `DASHBOARD_USER` / `DASHBOARD_PASSWORD`).
+1. Import the repo into Vercel and set the same variables as in `.env.local`: `DATABASE_URL`, `GITHUB_TOKEN`, `CRON_SECRET`, `DASHBOARD_USER` and `DASHBOARD_PASSWORD`, plus the `SMTP_*` and `NOTIFY_EMAIL_TO` ones if you want email alerts.
 2. Run `npm run db:migrate` once against the Neon database from your machine.
 3. Set up a **per-minute** scheduler that calls the poll endpoint:
 
@@ -110,19 +165,23 @@ The dashboard shows a warning if no poll has landed in 5 minutes.
 ```
 src/
   app/
-    api/poll/route.ts     scheduler endpoint (bearer auth)
-    page.tsx, dashboard.tsx, actions.ts, add-repo-form.tsx   dashboard + server actions
-  proxy.ts                Basic auth in front of the dashboard
-  db/schema.ts            tables: repositories, issues, settings
+    api/poll/route.ts           scheduler endpoint (bearer auth)
+    page.tsx, dashboard.tsx     the dashboard
+    feed-filters.tsx            repo buttons, status tabs and pager
+    actions.ts, add-repo-form.tsx   server actions: add, pause, toggle, remove
+    logo.tsx, icon.svg, favicon.ico, apple-icon.png   logo and app icons
+  proxy.ts                      Basic auth in front of the dashboard
+  db/schema.ts                  tables: repositories, issues, settings
   lib/
-    github/recent-issues.ts   batched GraphQL query + response parsing
-    radar/filters.ts          eligibility rules
-    radar/plan.ts             per-repo cursor logic (seed / new issues)
-    radar/poll.ts             one poll: fetch → plan → record
-    radar/recheck.ts          re-judge recent issues after a filter change
-    notify/                   email alerts: settings, message, SMTP send, claim-and-deliver
-scripts/radar.ts          CLI (poll, poll --watch, add)
-drizzle/                  SQL migrations
+    feed-filter.ts              dashboard filters from the URL, page numbers, counts
+    github/recent-issues.ts     batched GraphQL query + response parsing
+    radar/filters.ts            eligibility rules
+    radar/plan.ts               per-repo cursor logic (seed / new issues)
+    radar/poll.ts               one poll: fetch → plan → record
+    radar/recheck.ts            re-judge recent issues after a filter change
+    notify/                     email alerts: settings, message, SMTP send, claim-and-deliver
+scripts/radar.ts                CLI (poll, poll --watch, add, recheck, notify:test)
+drizzle/                        SQL migrations
 ```
 
 ## Roadmap
