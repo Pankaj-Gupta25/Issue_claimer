@@ -33,6 +33,8 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# ...except the template, which holds placeholders only (setup copies it to .env.local)
+!.env.example
 
 # vercel
 .vercel
